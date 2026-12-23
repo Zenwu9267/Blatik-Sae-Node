@@ -1,230 +1,116 @@
 # Blatik-Sae-Node
 
-REST API untuk toko batik **Blatik Sae**: autentikasi, katalog produk, keranjang, pesanan, pembayaran Midtrans, dan statistik dashboard admin.
+Backend (API) untuk toko batik **Blatik Sae**. Bagian ini mengurus data di belakang layar: login, produk, keranjang, pesanan, dan pembayaran lewat Midtrans.
 
-> Repo ini adalah **backend**. Antarmuka web (Laravel) ada di repo pasangannya: **[Blatik-Sae-Laravel](https://github.com/Aerinnee/Blatik-Sae-Laravel)**.
+> Ini **bukan tampilan web**. Tampilan webnya ada di repo [Blatik-Sae-Laravel](https://github.com/Zenwu9267/Blatik-Sae-Laravel). Jalankan backend ini dulu, baru webnya.
 
-## Fitur
+## Apa saja yang bisa dilakukan
 
-- Registrasi dan login dengan JWT (access token 15 menit, refresh token 7 hari)
-- Pembatasan percobaan login gagal (5 kali per 5 menit per kombinasi IP + email)
-- Role `user` dan `admin`; admin bisa mengelola kategori, produk, pengguna, dan pesanan
+- Daftar akun dan login
+- Admin mengelola produk, kategori, pengguna, dan pesanan
 - Keranjang belanja dan riwayat pesanan
-- Pembayaran lewat **Midtrans Snap** lengkap dengan webhook notifikasi dan sinkronisasi status manual
-- Stok ditahan selama batas waktu bayar; pesanan `pending` yang lewat batas otomatis menjadi `failed` (job berjalan tiap menit)
-- Pengecekan status akun di setiap request: akun yang dinonaktifkan atau dihapus admin langsung ditolak
-- Laporan penjualan dan statistik dashboard untuk admin
+- Pembayaran lewat Midtrans (mode uji coba)
+- Pesanan yang tidak dibayar sampai batas waktu otomatis dibatalkan
+- Laporan penjualan untuk admin
 
-## Teknologi
+## Yang perlu dipasang dulu
 
-| Bagian | Yang dipakai |
-|---|---|
-| Runtime | Node.js 18+ (ES Modules) |
-| Framework | Express 5 |
-| Database | MySQL (`mysql2`) |
-| Auth | `jsonwebtoken`, `bcrypt` |
-| Pembayaran | `midtrans-client` (Snap dan Core API) |
-| Lainnya | `cors`, `dotenv`, `nodemon` (dev) |
-
-## Struktur folder
-
-```
-Blatik-Sae-Node/
-├── index.js              # titik masuk: middleware, CORS, mount route, job
-├── config/               # koneksi database (db.js) dan Midtrans (midtrans.js)
-├── routes/               # definisi endpoint per modul
-├── controllers/          # logika request/response
-├── model/                # query SQL
-├── middleware/           # verifyToken / verifyAdmin, ratelimit login
-├── jobs/                 # expirePendingOrders (penyapu pesanan kedaluwarsa)
-├── utils/                # paymentChannel (pemetaan metode bayar)
-└── .env.example          # contoh konfigurasi
-```
-
-## Prasyarat
-
-- Node.js 18 atau lebih baru
-- MySQL 8 (atau MariaDB yang kompatibel)
-- Akun [Midtrans Sandbox](https://dashboard.sandbox.midtrans.com/) untuk uji pembayaran
+1. **Node.js** versi 18 atau lebih baru ([nodejs.org](https://nodejs.org)). Cek dengan `node -v`.
+2. **MySQL** (paling mudah lewat XAMPP atau Laragon).
+3. Akun **Midtrans Sandbox** (gratis) di [dashboard.sandbox.midtrans.com](https://dashboard.sandbox.midtrans.com/) untuk uji pembayaran.
 
 ## Cara menjalankan
 
+**1. Unduh proyek**
 ```bash
-# 1. Clone dan masuk folder
-git clone https://github.com/Aerinnee/Blatik-Sae-Node.git
+git clone https://github.com/Zenwu9267/Blatik-Sae-Node.git
 cd Blatik-Sae-Node
+```
 
-# 2. Pasang dependensi
+**2. Pasang dependensi** (semua library yang dibutuhkan)
+```bash
 npm install
+```
 
-# 3. Salin konfigurasi lalu isi nilainya
+**3. Buat file `.env`** dengan menyalin contohnya
+```bash
 cp .env.example .env
+```
+Di CMD Windows pakai: `copy .env.example .env`
 
-# 4. Siapkan database (lihat bagian "Database" di bawah)
+**4. Isi file `.env`** (lihat tabel di bawah)
 
-# 5. Jalankan dalam mode pengembangan (auto-reload)
+**5. Siapkan database.** Buat database kosong di MySQL dengan nama yang sama seperti `DB_NAME`, lalu impor file SQL berisi tabelnya. Tabel yang dipakai: `users`, `categories`, `products`, `carts`, `cart_items`, `orders`, `order_items`.
+
+**6. Jalankan**
+```bash
 npm run dev
 ```
 
-Kalau berhasil, terminal menampilkan:
-
+Kalau berhasil, muncul tulisan ini di terminal:
 ```
 Server berjalan di port 5000
 ✅ Koneksi ke database berhasil!
 ```
 
-Semua endpoint berada di bawah prefix `http://localhost:5000/blatik-sae-node`.
+## Isi file `.env`
 
-## Variabel lingkungan (`.env`)
+| Nama | Diisi dengan |
+|---|---|
+| `PORT` | Nomor port, biarkan `5000` |
+| `DB_HOST` | Alamat MySQL, biasanya `localhost` |
+| `DB_USER` | Username MySQL, biasanya `root` |
+| `DB_PASS` | Password MySQL (kosongkan kalau tidak ada) |
+| `DB_NAME` | Nama database yang kamu buat |
+| `JWT_SECRET` | Teks acak yang panjang (lihat tips di bawah) |
+| `JWT_REFRESH_SECRET` | Teks acak panjang lain, **harus beda** dari `JWT_SECRET` |
+| `MIDTRANS_SERVER_KEY` | Server key dari dashboard Midtrans Sandbox (awalan `SB-Mid-server-`) |
+| `MIDTRANS_CLIENT_KEY` | Client key dari dashboard Midtrans Sandbox (awalan `SB-Mid-client-`) |
+| `STOCK_HOLD_MINUTES` | Batas waktu bayar dalam menit. Kalau dikosongkan, otomatis 60 |
+| `CORS_ORIGINS` | Alamat web Laravel. Untuk lokal biarkan seperti di `.env.example` |
 
-| Variabel | Wajib | Keterangan |
-|---|---|---|
-| `PORT` | tidak | Port server. Default `5000` |
-| `DB_HOST` | ya | Host MySQL, mis. `localhost` |
-| `DB_USER` | ya | User MySQL |
-| `DB_PASS` | ya | Password MySQL (boleh kosong untuk lokal) |
-| `DB_NAME` | ya | Nama database |
-| `JWT_SECRET` | ya | Kunci penandatangan access token. Pakai string acak yang panjang |
-| `JWT_REFRESH_SECRET` | ya | Kunci refresh token. Harus **berbeda** dari `JWT_SECRET` |
-| `MIDTRANS_SERVER_KEY` | ya | Server key Midtrans |
-| `MIDTRANS_CLIENT_KEY` | ya | Client key Midtrans |
-| `STOCK_HOLD_MINUTES` | tidak | Lama stok ditahan dan batas bayar, dalam menit. Default `60` |
-| `CORS_ORIGINS` | tidak | Daftar asal browser yang diizinkan, dipisah koma. Default `http://127.0.0.1:8000,http://localhost:8000` |
-
-Buat kunci acak untuk JWT dengan:
-
+**Tips membuat teks acak** untuk `JWT_SECRET` (jalankan dua kali, satu untuk tiap kunci):
 ```bash
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-> **Jangan pernah meng-commit `.env`.** File itu sudah masuk `.gitignore`. Hanya `.env.example` yang boleh ada di repo.
+> **Penting:** jangan pernah mengunggah file `.env` ke GitHub. Isinya rahasia. Yang boleh diunggah hanya `.env.example`.
 
-## Database
+## Daftar alamat API
 
-Repo ini memakai MySQL dan memerlukan tabel berikut (struktur kolom persisnya bisa dilihat di folder `model/`):
+Semua alamat diawali `http://localhost:5000/blatik-sae-node`.
 
-`users`, `categories`, `products`, `carts`, `cart_items`, `orders`, `order_items`
+| Bagian | Untuk apa | Siapa yang boleh |
+|---|---|---|
+| `/auth` | Daftar, login, perpanjang sesi | Semua orang |
+| `/product` | Lihat produk | Semua orang (tambah/ubah/hapus: admin) |
+| `/category` | Lihat kategori | Semua orang (tambah/ubah/hapus: admin) |
+| `/cart` | Keranjang belanja | Harus login |
+| `/transaction` | Mulai pembayaran dan cek status | Harus login |
+| `/order` | Riwayat dan pembatalan pesanan | Harus login (kelola semua pesanan: admin) |
+| `/user` | Profil dan ganti password | Harus login (kelola pengguna: admin) |
+| `/dashboard` | Statistik | Admin |
 
-Catatan penting:
+"Harus login" artinya setiap permintaan menyertakan token dari hasil login. Daftar lengkap tiap alamat ada di folder `routes/`.
 
-- Tabel `users` perlu kolom `role` (`user` atau `admin`) dan `is_active`. Kalau `is_active` belum ada, API tetap jalan tetapi pengecekan akun nonaktif dilewati.
-- Tabel `orders` memakai `order_code` dan `payment_status` dengan nilai `pending`, `paid`, `failed`, atau `cancelled`.
-- Untuk membuat admin pertama, daftar akun biasa lewat `POST /auth/register`, lalu ubah kolom `role` akun itu menjadi `admin` langsung di database.
+## Membuat akun admin pertama
 
-> Taruh skema database (struktur saja, **tanpa data asli**) di `database/schema.sql` agar orang lain bisa membuat tabelnya dengan satu perintah.
+1. Daftar akun biasa lewat halaman register di web (atau `POST /auth/register`).
+2. Buka tabel `users` di MySQL, ubah kolom `role` akun itu dari `user` menjadi `admin`.
 
-## Endpoint API
+## Soal pembayaran Midtrans
 
-Prefix semua endpoint: `/blatik-sae-node`. Kolom **Akses**: *publik* tanpa login, *login* butuh header `Authorization: Bearer <accessToken>`, *admin* butuh login dengan role `admin`.
+Mode yang dipakai adalah **sandbox** (uji coba, uang tidak sungguhan). Saat dijalankan di komputer sendiri, Midtrans tidak bisa mengirim kabar "sudah dibayar" ke komputermu otomatis. Solusinya: setelah membayar, tekan tombol **Cek Status** di halaman web, maka status pesanan diperbarui.
 
-### Auth (`/auth`)
+## Masalah yang sering muncul
 
-| Method | Path | Akses | Fungsi |
-|---|---|---|---|
-| POST | `/auth/register` | publik | Daftar akun (nama, email, password minimal 8 karakter, telepon, alamat) |
-| POST | `/auth/login` | publik | Login, mengembalikan access token dan refresh token |
-| POST | `/auth/refresh` | publik | Tukar refresh token dengan access token baru |
-| GET | `/auth/profile` | login | Cek token dan status akun |
+| Gejala | Penyebab dan solusi |
+|---|---|
+| `Gagal terhubung ke database` | MySQL belum menyala, atau `DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME` di `.env` salah |
+| `Port 5000 sudah dipakai` | Ganti nilai `PORT` di `.env`, lalu sesuaikan juga alamat API di web |
+| `Terlalu banyak percobaan login` | Salah password 5 kali. Tunggu 5 menit |
+| Semua pengguna tiba-tiba logout | `JWT_SECRET` diganti. Itu wajar, tinggal login ulang |
 
-### Kategori (`/category`)
+## Repo pasangan
 
-| Method | Path | Akses | Fungsi |
-|---|---|---|---|
-| GET | `/category/get_category` | publik | Detail satu kategori |
-| GET | `/category/list_categories` | publik | Daftar kategori |
-| POST | `/category/create_category` | admin | Tambah kategori |
-| POST | `/category/update_category` | admin | Ubah kategori |
-| DELETE | `/category/remove_category` | admin | Hapus kategori |
-
-### Produk (`/product`)
-
-| Method | Path | Akses | Fungsi |
-|---|---|---|---|
-| GET | `/product/display_product` | publik | Daftar dan pencarian produk |
-| GET | `/product/get_product` | publik | Detail satu produk |
-| POST | `/product/add_product` | admin | Tambah produk |
-| POST | `/product/update_product` | admin | Ubah produk |
-| DELETE | `/product/remove_product` | admin | Hapus produk |
-
-### Keranjang (`/cart`)
-
-| Method | Path | Akses | Fungsi |
-|---|---|---|---|
-| GET | `/cart` | login | Isi keranjang |
-| POST | `/cart/add` | login | Tambah item |
-| PUT | `/cart/update` | login | Ubah jumlah item |
-| DELETE | `/cart/remove` | login | Hapus item |
-
-### Transaksi dan pembayaran (`/transaction`)
-
-| Method | Path | Akses | Fungsi |
-|---|---|---|---|
-| POST | `/transaction/create` | login | Buat transaksi Midtrans Snap dari keranjang |
-| POST | `/transaction/check-status` | login | Sinkronkan status pembayaran dari Midtrans |
-| POST | `/transaction/notification` | publik (dipanggil Midtrans) | Webhook notifikasi pembayaran |
-
-### Pesanan (`/order`)
-
-| Method | Path | Akses | Fungsi |
-|---|---|---|---|
-| GET | `/order/history` | login | Riwayat pesanan milik sendiri |
-| GET | `/order/details` | login | Detail satu pesanan |
-| PUT | `/order/cancel` | login | Batalkan pesanan |
-| GET | `/order/list` | admin | Semua pesanan |
-| GET | `/order/report` | admin | Laporan penjualan |
-| PUT | `/order/update-status` | admin | Ubah status pembayaran |
-| PUT | `/order/update-shipping-status` | admin | Ubah status pengiriman |
-| DELETE | `/order/delete` | admin | Hapus pesanan |
-
-### Pengguna (`/user`)
-
-| Method | Path | Akses | Fungsi |
-|---|---|---|---|
-| GET | `/user/get` | login | Data akun sendiri |
-| PUT | `/user/update` | login | Ubah profil |
-| PUT | `/user/change-password` | login | Ganti password |
-| GET | `/user/list` | admin | Daftar pengguna |
-| PUT | `/user/status` | admin | Aktifkan atau nonaktifkan akun |
-| DELETE | `/user/delete` | admin | Hapus akun |
-
-### Dashboard (`/dashboard`)
-
-| Method | Path | Akses | Fungsi |
-|---|---|---|---|
-| GET | `/dashboard/stats` | admin | Statistik untuk dashboard admin |
-
-Contoh login:
-
-```bash
-curl -X POST http://localhost:5000/blatik-sae-node/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"user@example.com","password":"passwordku123"}'
-```
-
-## Pembayaran Midtrans
-
-- Mode saat ini adalah **sandbox**: `isProduction = false` di `config/midtrans.js`. Pakai kunci berawalan `SB-Mid-...` dari dashboard sandbox.
-- Midtrans harus bisa menjangkau webhook `POST /blatik-sae-node/transaction/notification`. Di Settings → Configuration → **Payment Notification URL** isi dengan URL publik server ini. Untuk pengembangan lokal, buka tunnel (mis. ngrok atau cloudflared) ke port server.
-- Kalau webhook terlewat, pelanggan bisa menekan "Cek Status" (`/transaction/check-status`) dan job penyapu juga ikut memeriksa pesanan yang kedaluwarsa.
-- Untuk produksi, ubah `isProduction` menjadi `true` dan ganti ke kunci produksi.
-
-## Pesanan kedaluwarsa
-
-Job `jobs/expirePendingOrders.js` berjalan tiap 1 menit. Pesanan `pending` yang melewati `STOCK_HOLD_MINUTES` akan diperiksa ke Midtrans. Kalau ternyata sudah dibayar, statusnya menjadi `paid`. Kalau belum, transaksinya dimatikan dan pesanan menjadi `failed` sehingga stok dilepas. Kalau Midtrans tidak bisa dihubungi, pesanan dilewati dan dicoba lagi menit berikutnya.
-
-## Keamanan
-
-- Simpan semua rahasia di `.env`, jangan di kode atau commit.
-- Pakai `JWT_SECRET` dan `JWT_REFRESH_SECRET` yang panjang, acak, dan berbeda. Mengganti keduanya akan memaksa semua pengguna login ulang.
-- Atur `CORS_ORIGINS` ke domain frontend yang sebenarnya saat deploy.
-- Rate limit login disimpan di memori, jadi hitungannya reset kalau server di-restart.
-
-## Repo terkait
-
-- Frontend: [Blatik-Sae-Laravel](https://github.com/Aerinnee/Blatik-Sae-Laravel)
-
-Urutan menjalankan: nyalakan **backend ini dulu**, baru frontend.
-
-## Lisensi
-
-ISC (sesuai `package.json`).
+- Tampilan web: [Blatik-Sae-Laravel](https://github.com/Zenwu9267/Blatik-Sae-Laravel)
