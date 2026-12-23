@@ -13,7 +13,7 @@ Backend (API) untuk toko batik **Blatik Sae**. Bagian ini mengurus data di belak
 - Pesanan yang tidak dibayar sampai batas waktu otomatis dibatalkan
 - Laporan penjualan untuk admin
 
-## Yang perlu dipasang dulu
+## Yang perlu dipasang terlebih dahulu
 
 1. **Node.js** versi 18 atau lebih baru ([nodejs.org](https://nodejs.org)). Cek dengan `node -v`.
 2. **MySQL** (paling mudah lewat XAMPP atau Laragon).
